@@ -17,7 +17,7 @@ using namespace std;
         bool together = uf.same(a, b);
         int comp = uf.numSets;     // current number of disjoint sets
         int sz = uf.size[uf.find(a)];
-        auto cc = uf.getComponents();   // representative -> members
+        auto cc = uf.getComponents();   // cc[r] = members of representative r, empty otherwise
 
     Tested on:
         https://judge.yosupo.jp/problem/unionfind
@@ -64,8 +64,8 @@ struct UnionFind {
         return true;
     }
 
-    map<int, vector<int>> getComponents() {
-        map<int, vector<int>> cc;
+    vector<vector<int>> getComponents() {
+        vector<vector<int>> cc(n);
         for (int i = 0; i < n; i++) {
             cc[find(i)].push_back(i);
         }
