@@ -1,5 +1,6 @@
 // github.com/frank44/toolbelt — prewritten template
 #include <bits/stdc++.h>
+#include <cassert>
 using namespace std;
 using i64 = long long;
 using i128 = __int128;
@@ -65,7 +66,7 @@ template<class T> void dbg_ret(const T& v) { cout << " = "; dbg(v); }
 #define trace(...) dbg_frame DBG_GUARD(__COUNTER__)(string(dbg_fn(__func__)) + "(" + dbg_str(#__VA_ARGS__ __VA_OPT__(,) __VA_ARGS__) + ")")
 #define tret(...) (dbg_on() ? (dbg_close(), dbg_ret(__VA_ARGS__), cout << endl, 0) : 0)
 #define trace_depth(k) dbg_max_rec = (k)
-struct dbg_input_check { ~dbg_input_check() {  // runs at program exit: did the solution read the input exactly?
+struct dbg_input_check { ~dbg_input_check() {
     if (cin.fail() && cin.eof()) cout << "\033[93mWARNING: read past the end of input (cin >> numTests on a single test?)\033[0m" << endl;
     else if (cin.fail()) cout << "\033[93mWARNING: a read failed (overflow or wrong type?)\033[0m" << endl;
     else if (cin >> ws; !cin.eof()) cout << "\033[93mWARNING: unread input (forgot cin >> numTests?)\033[0m" << endl;
