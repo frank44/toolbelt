@@ -14,6 +14,12 @@
 # e.g. ~/Documents/programming/contest/cf_round_987_div_2/A/A.cpp, ~/Documents/programming/contest/ac_beginner_contest_380/C/C.cpp,
 #      ~/Documents/programming/contest/usaco_2024_december_contest_gold/1_cow_trip/1_cow_trip.cpp
 #
+# A judge that does not letter its problems (CodeChef) gets letters when the whole contest is clicked, in
+# the order the page lists them at that moment: cc_start269b/A_anonymous_badges/A_anonymous_badges.cpp.
+# The letters stay put after that, even if the page re-sorts itself (CodeChef sorts by solve count). Click
+# the contest at the start: a single-problem click does not say where the problem sits, so it gets no letter
+# until the whole contest is clicked, which renames its folder and solution.
+#
 # Every click points the current VS Code window at that problem's contest folder (one window per
 # contest, switching contests switches the folder) and opens the solution as a tab. A new contest
 # folder gets a .vscode/tasks.json: the default test task runs the active file in compare mode, the default
@@ -35,6 +41,7 @@ import os
 import re
 import shutil
 import signal
+import string
 import subprocess
 import sys
 import time
@@ -67,8 +74,9 @@ def contest_dir(group):
     return short + ('_' + slug(category) if slug(category) else '')
 
 
-def problem_dir(name, has_contest, url):
-    """'A. Two Sum' / 'A1. Easy' / 'Ex - Hard' -> 'A' / 'A1' / 'Ex'; 'Problem 2. Cow Trip' -> '2_cow_trip'; else slug(name).
+def problem_dir(name, has_contest, url, letter=''):
+    """'A. Two Sum' / 'A1. Easy' / 'Ex - Hard' -> 'A' / 'A1' / 'Ex'; 'Problem 2. Cow Trip' -> '2_cow_trip'; else slug(name),
+    after the letter if there is one: 'Final Wishlist' -> 'C_final_wishlist'.
     A title with no ASCII letters (Cyrillic Eolymp problems) slugs to nothing: use the problem id from the URL instead."""
     m = re.match(r'^([A-Za-z]{1,2}\d?)\s*[.\-–]\s', name)
     if m and has_contest:
@@ -77,7 +85,42 @@ def problem_dir(name, has_contest, url):
     if m:
         return m.group(1) + '_' + slug(m.group(2))
     ids = re.findall(r'\d+', url)
-    return slug(name) or (ids[-1] if ids else 'problem')
+    return (letter + '_' if letter else '') + (slug(name) or (ids[-1] if ids else 'problem'))
+
+
+batch_seen = {}  # Competitive Companion batch id -> number of problems received from it
+
+
+def pick_letter(cdir, batch):
+    """Letter for the next problem of a batch (one whole-contest click): its position on the contest page.
+    If that letter is taken, or for a single problem added to a lettered contest, the first free one: a folder
+    deleted to fetch fresh samples gets its letter back. '' for a single problem in an unlettered contest."""
+    taken = {d[0] for d in os.listdir(cdir) if re.match(r'[A-Z]_', d)} if os.path.isdir(cdir) else set()
+    if 1 < batch.get('size', 1) <= 26:  # longer lists are problem sets, not contests
+        i = batch_seen.get(batch.get('id'), 0)
+        batch_seen[batch.get('id')] = i + 1
+        if string.ascii_uppercase[i:i + 1] not in taken:
+            return string.ascii_uppercase[i:i + 1]
+    elif not taken:
+        return ''
+    return next((c for c in string.ascii_uppercase if c not in taken), '')
+
+
+def reconcile(cdir, bare, pname):
+    """The folder name to use for a problem that would get the lettered name pname, so that clicking a problem
+    and its contest in either order ends with one lettered folder. Already lettered: it keeps its letter.
+    Not lettered yet (clicked on its own before the whole contest): folder and solution are renamed to pname."""
+    for d in os.listdir(cdir) if os.path.isdir(cdir) else []:
+        if re.fullmatch('[A-Z]_' + re.escape(bare), d):
+            return d
+    old = os.path.join(cdir, bare)
+    if os.path.isdir(old):
+        sol = os.path.join(old, bare + '.cpp')
+        if os.path.exists(sol):
+            os.rename(sol, os.path.join(old, pname + '.cpp'))
+        os.rename(old, os.path.join(cdir, pname))
+        print(f"  renamed: {bare} -> {pname}")
+    return pname
 
 
 def write_tasks(cdir):
@@ -121,12 +164,16 @@ def write_problem(p):
     """Create the problem folder for a Competitive Companion payload. Returns (solution path, contest dir)."""
     group, name = p.get('group', ''), p.get('name', '')
     has_contest = ' - ' in group
-    pname = problem_dir(name, has_contest, p.get('url', ''))
     cdir = os.path.join(ROOT, contest_dir(group))
     activate(cdir)
     tests = p.get('tests', [])
     limits = f"TL {p.get('timeLimit', 0) / 1000:g}s  ML {p.get('memoryLimit', 0)}MB"
     header = f"// {name}  {p.get('url', '')}  {limits}" + ("  INTERACTIVE" if p.get('interactive') else '') + '\n'
+    letter = pick_letter(cdir, p.get('batch') or {}) if has_contest else ''
+    bare = problem_dir(name, has_contest, p.get('url', ''))
+    pname = problem_dir(name, has_contest, p.get('url', ''), letter)
+    if pname != bare:
+        pname = reconcile(cdir, bare, pname)
     return make_problem(cdir, pname, header, tests, f"{len(tests)} tests, {limits}"), cdir
 
 
