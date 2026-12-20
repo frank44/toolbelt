@@ -11,7 +11,7 @@ cc_manual.py              # same folders by hand for unsupported judges: new (sc
 templates/
   base_template.cpp       # contest template (debug macros, single-test main)
   gen_snippet.py          # syncs the template into the VS Code "cf" snippet
-algorithms/               # DP, graph theory, math
+algorithms/               # DP, graph theory, math, arrays
 data_structures/          # Fenwick tree, sparse tables, trie, union-find, LCA, ...
 setup/                    # new-machine setup: shell aliases, VS Code keybindings, setup.sh
 ```
