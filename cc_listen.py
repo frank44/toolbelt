@@ -66,6 +66,11 @@ def slug(s, limit=60):
     return s[:limit].rstrip('_')
 
 
+def one_line(s):
+    """Payload text is untrusted: a line break in a problem name would put code after the header comment."""
+    return re.sub(r'[\x00-\x1f\x7f\u2028\u2029]+', ' ', s)
+
+
 def contest_dir(group):
     """'Codeforces - Codeforces Round 987 (Div. 2)' -> 'cf_round_987_div_2'; 'AtCoder' alone -> 'ac'."""
     judge, _, category = group.partition(' - ')
@@ -167,8 +172,8 @@ def write_problem(p):
     cdir = os.path.join(ROOT, contest_dir(group))
     activate(cdir)
     tests = p.get('tests', [])
-    limits = f"TL {p.get('timeLimit', 0) / 1000:g}s  ML {p.get('memoryLimit', 0)}MB"
-    header = f"// {name}  {p.get('url', '')}  {limits}" + ("  INTERACTIVE" if p.get('interactive') else '') + '\n'
+    limits = one_line(f"TL {p.get('timeLimit', 0) / 1000:g}s  ML {p.get('memoryLimit', 0)}MB")
+    header = one_line(f"// {name}  {p.get('url', '')}  {limits}") + ("  INTERACTIVE" if p.get('interactive') else '') + '\n'
     letter = pick_letter(cdir, p.get('batch') or {}) if has_contest else ''
     bare = problem_dir(name, has_contest, p.get('url', ''))
     pname = problem_dir(name, has_contest, p.get('url', ''), letter)
@@ -220,12 +225,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # The extension posts from its background page (no web Origin). A request carrying
-        # an http(s) Origin is a web page poking at localhost: refuse it.
-        if re.match(r'^https?://', self.headers.get('Origin', '')):
+        # an http(s) Origin is a web page poking at localhost, and 'null' is one hiding in a
+        # sandboxed iframe: refuse both.
+        origin = self.headers.get('Origin', '')
+        if origin == 'null' or re.match(r'^https?://', origin):
             self.send_response(403); self.end_headers()
             return
-        n = int(self.headers.get('Content-Length', 0))
-        if n > MAX_BODY:
+        try:
+            n = int(self.headers.get('Content-Length', 0))
+        except ValueError:
+            n = -1
+        if not 0 <= n <= MAX_BODY:
             self.send_response(413); self.end_headers()
             return
         try:
@@ -235,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(400); self.end_headers()
             return
         self.send_response(200); self.end_headers()
-        print(f"{p['name']}  [{p.get('group', '')}]")
+        print(one_line(f"{p['name']}  [{p.get('group', '')}]"))
         sol, cdir = write_problem(p)
         open_in_editor(cdir, [sol])
 
