@@ -3,7 +3,6 @@ import os
 import sys
 import tempfile
 import time
-import glob
 import re
 import shutil
 import hashlib
@@ -212,26 +211,14 @@ def crash_site(report, src_file):
     return out
 
 
-# ===== Per-language strategy =====
-# Each builder returns (compile_cmd_or_None, run_cmd, cleanup_fn)
+CPP_EXTS = ('.cpp', '.cc', '.cxx')
 
-def cpp_strategy(src, compare=False):
-    binary = os.path.splitext(os.path.basename(src))[0]
-    pch_inc = ensure_pch(CPP_COMPILER, CPP_FLAGS)
+
+def compile_cmd(src, binary, compare=False):
+    """Callers build into a temp folder: the binary and its .dSYM vanish with it, and nothing in the
+    current folder is ever written or deleted."""
     flags = CPP_FLAGS + ([] if compare else CPP_LOCAL_FLAGS)
-    compile_cmd = [CPP_COMPILER] + flags + CPP_LINK_FLAGS + pch_inc + [src, '-o', binary, '-lstdc++exp']
-    run_cmd = [f'./{binary}']
-
-    def cleanup():
-        # The compiled binary, plus a.out from any stray default-output compile.
-        for f in [binary, 'a.out']:
-            if os.path.exists(f):
-                os.remove(f)
-        # Debug-symbol bundles are directories (e.g. dp_1639.dSYM, a.out.dSYM).
-        for d in glob.glob('*.dSYM'):
-            shutil.rmtree(d, ignore_errors=True)
-
-    return compile_cmd, run_cmd, cleanup
+    return [CPP_COMPILER] + flags + CPP_LINK_FLAGS + ensure_pch(CPP_COMPILER, CPP_FLAGS) + [src, '-o', binary, '-lstdc++exp']
 
 
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'harness.h')
@@ -263,10 +250,8 @@ def run_stress(src, mode, seed='1'):
         with open(wrapper, 'w') as f:
             f.write(f'#include <bits/stdc++.h>\n#define main solution_main\n#include "{os.path.abspath(src)}"\n'
                     f'#undef main\n#include "{HARNESS}"\n')
-        checked = os.path.join(tmp, 'checked')      # build in tmp, so two runs at once can't clobber each other
-        checked_cmd, _, _ = cpp_strategy(wrapper, compare=True)
-        checked_cmd[checked_cmd.index('-o') + 1] = checked
-        compile_cmds = [checked_cmd]
+        checked = os.path.join(tmp, 'checked')
+        compile_cmds = [compile_cmd(wrapper, checked, compare=True)]
         if mode == 'stress':    # time a judge-like build first, then rerun with sanitizers to catch overflow etc.
             fast = os.path.join(tmp, 'fast')
             compile_cmds.append([CPP_COMPILER, '-std=c++23', '-O2', '-fdiagnostics-color=always'] + CPP_LINK_FLAGS + [wrapper, '-o', fast])
@@ -334,21 +319,14 @@ def run_stress(src, mode, seed='1'):
             print(f"{GREEN}You're a stud, at least on small random data{RESET}\n")
 
 
-STRATEGIES = {
-    '.cpp': cpp_strategy,
-    '.cc': cpp_strategy,
-    '.cxx': cpp_strategy,
-}
-
-
-def run_test_cases(src_file, input_file='input.txt', output_file='output.txt', specific_case=None, compare=False):
+def run_test_cases(src_file, binary, input_file='input.txt', output_file='output.txt', specific_case=None, compare=False):
+    """binary: where to build, inside a temp folder the caller owns."""
     invocation_start = time.time()
     ext = os.path.splitext(src_file)[1]
-    if ext not in STRATEGIES:
-        print(f"{RED}{BOLD}Unsupported file type '{ext}'. Supported: {', '.join(STRATEGIES)}{RESET}")
+    if ext not in CPP_EXTS:
+        print(f"{RED}{BOLD}Unsupported file type '{ext}'. Supported: {', '.join(CPP_EXTS)}{RESET}")
         return
 
-    compile_cmd, run_cmd, cleanup = STRATEGIES[ext](src_file, compare)
     all_tests_passed = True
 
     # Test files live next to the solution (one folder per problem, see cc_listen.py),
@@ -364,7 +342,7 @@ def run_test_cases(src_file, input_file='input.txt', output_file='output.txt', s
         with open(output_file, 'r') as file:
             output_cases = re.split(r'~{3,}', file.read().strip())
 
-    compile_result = subprocess.run(compile_cmd, capture_output=True, text=True)
+    compile_result = subprocess.run(compile_cmd(src_file, binary, compare), capture_output=True, text=True)
     if compile_result.returncode != 0:
         print(f"{RED}{BOLD}Compilation Error:{RESET}\n{compile_result.stderr}")
         return
@@ -379,26 +357,23 @@ def run_test_cases(src_file, input_file='input.txt', output_file='output.txt', s
     test_cases_to_run = range(len(input_cases)) if specific_case is None else [specific_case - 1]
 
     for i in test_cases_to_run:
-        input_case = input_cases[i]
-        with open('temp_input.txt', 'w') as file:
-            file.write(input_case.strip())
+        input_case = input_cases[i].strip()
 
         start_time = time.time()
-        with open('temp_input.txt', 'r') as infile:
-            try:
-                if compare:
-                    # keep stdout clean for comparison; sanitizer reports (stderr) shown separately
-                    run_result = subprocess.run(run_cmd, stdin=infile, text=True, errors='replace',
-                                                capture_output=True, timeout=TIME_LIMIT_S, env=run_env)
-                else:
-                    # merge stderr into stdout so sanitizer reports interleave with output in program order
-                    run_result = subprocess.run(run_cmd, stdin=infile, text=True, errors='replace',
-                                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIME_LIMIT_S, env=run_env)
-            except subprocess.TimeoutExpired as e:
-                run_result = None
-                partial = e.stdout or b''  # bytes even with text=True
-                if isinstance(partial, bytes):
-                    partial = partial.decode(errors='replace')
+        try:
+            if compare:
+                # keep stdout clean for comparison; sanitizer reports (stderr) shown separately
+                run_result = subprocess.run([binary], input=input_case, text=True, errors='replace',
+                                            capture_output=True, timeout=TIME_LIMIT_S, env=run_env)
+            else:
+                # merge stderr into stdout so sanitizer reports interleave with output in program order
+                run_result = subprocess.run([binary], input=input_case, text=True, errors='replace',
+                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIME_LIMIT_S, env=run_env)
+        except subprocess.TimeoutExpired as e:
+            run_result = None
+            partial = e.stdout or b''  # bytes even with text=True
+            if isinstance(partial, bytes):
+                partial = partial.decode(errors='replace')
         end_time = time.time()
         execution_time = end_time - start_time
 
@@ -453,10 +428,6 @@ def run_test_cases(src_file, input_file='input.txt', output_file='output.txt', s
     if all_tests_passed and compare:
         print(f"{GREEN}You're a stud, at least on the sample data{RESET}\n")
 
-    if os.path.exists('temp_input.txt'):
-        os.remove('temp_input.txt')
-    cleanup()
-
 
 # Options after the source file may come in any order: a case number, and/or 'c' to compare.
 opts = sys.argv[2:]
@@ -467,4 +438,5 @@ elif 'parity' in opts or 'stress' in opts:
     run_stress(sys.argv[1], 'parity' if 'parity' in opts else 'stress', seed=next((a for a in opts if a.isdigit()), '1'))
 else:
     specific_case = next((int(a) for a in opts if a.isdigit()), None)
-    run_test_cases(sys.argv[1], specific_case=specific_case, compare='c' in opts)
+    with tempfile.TemporaryDirectory() as tmp:
+        run_test_cases(sys.argv[1], os.path.join(tmp, 'sol'), specific_case=specific_case, compare='c' in opts)
