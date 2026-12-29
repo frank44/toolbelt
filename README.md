@@ -103,15 +103,15 @@ void genStressTest() {      // one max-size case, exactly what solve() reads
     int n = 200000;
     cout << n << "\n";
     for (int i=0; i<n; i++) {
-        cout << rand(1, 1000000000) << " ";
+        cout << rng(1, 1000000000) << " ";
     }
 }
 
 void genParityTests() {     // one small random case per call, exactly what solve() reads
-    int n = rand(1, 6);
+    int n = rng(1, 6);
     cout << n << "\n";
     for (int i=0; i<n; i++) {
-        cout << rand(0, 9) << " ";
+        cout << rng(0, 9) << " ";
     }
 }
 
@@ -145,7 +145,7 @@ Parity Test ERROR: 2430 OF 5000 CASES DO NOT MATCH! (Execution Time: 0.7612 seco
 >   11     (Expected: 5)
 ```
 
-- 🎲 **Seed**: the same 5000 cases run every time, so a fix is checked on the case that failed. Add a number for a different set: `run A.cpp parity 7`. This relies on generators using the template's `rand(a, b)` or `rng`, not the standard no-argument `rand()`.
+- 🎲 **Seed**: the same 5000 cases run every time, so a fix is checked on the case that failed. Add a number for a different set: `run A.cpp parity 7`. This relies on generators using the template's `rng(a, b)` or its engine `mt`, not the standard `rand()`.
 - 💥 **Crash**: prints the input that caused it.
 - 🔢 Keep the numbers small, so cases collide a lot and are easy to work by hand.
 - ⚠️ Problems that accept several answers don't fit: the two outputs have to match.
@@ -164,7 +164,7 @@ How it works: `test_runner.py` compiles a temporary file that includes your solu
 
 ## 📝 Template & snippet
 
-Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`, `ckmin`/`ckmax`, `rand(a, b)` (uniform in `[a, b]`, negatives included), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
+Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`, `ckmin`/`ckmax`, `rng(a, b)` (uniform in `[a, b]`, negatives included; the engine is `mt`, as in `shuffle(v.begin(), v.end(), mt)`), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
 
 ### 🐛 `debug(...)`
 

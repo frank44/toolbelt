@@ -254,6 +254,10 @@ def run_stress(src, mode, seed='1'):
     if missing:
         print(f"{RED}{BOLD}Add {' and '.join(f'void {f}()' for f in missing)} to {src} first{RESET}")
         return
+    engine = re.search(r'^mt19937(?:_64)? (\w+)\(', text, re.M)     # `mt` in the template, `rng` in files from before the rename
+    if not engine:
+        print(f"{RED}{BOLD}No mt19937_64 engine in {src}: copy the mt and rng lines from base_template.cpp{RESET}")
+        return
     with tempfile.TemporaryDirectory() as tmp:
         wrapper, case_file = os.path.join(tmp, 'wrapper.cpp'), os.path.join(tmp, 'case.txt')
         with open(wrapper, 'w') as f:
@@ -266,7 +270,7 @@ def run_stress(src, mode, seed='1'):
         if mode == 'stress':    # time a judge-like build first, then rerun with sanitizers to catch overflow etc.
             fast = os.path.join(tmp, 'fast')
             compile_cmds.append([CPP_COMPILER, '-std=c++23', '-O2', '-fdiagnostics-color=always'] + CPP_LINK_FLAGS + [wrapper, '-o', fast])
-        compiles = [subprocess.Popen(cmd + ['-D' + mode.upper()], stderr=subprocess.PIPE, text=True) for cmd in compile_cmds]
+        compiles = [subprocess.Popen(cmd + ['-D' + mode.upper(), '-DENGINE=' + engine[1]], stderr=subprocess.PIPE, text=True) for cmd in compile_cmds]
         errors = [p.communicate()[1] for p in compiles]
         for p, err in zip(compiles, errors):
             if p.returncode != 0:

@@ -38,17 +38,17 @@ void genStressTest() {      // one max-size case, exactly what solve() reads
     int n = 200000;
     cout << n << "\n";
     for (int i=0; i<n; i++) {
-        cout << rand(1, 1000000000) << " ";
+        cout << rng(1, 1000000000) << " ";
     }
 }
 """.strip().split("\n")
 
 PARITY = r"""
 void genParityTests() {     // one small random case per call, exactly what solve() reads
-    int n = rand(1, 6);
+    int n = rng(1, 6);
     cout << n << "\n";
     for (int i=0; i<n; i++) {
-        cout << rand(0, 9) << " ";
+        cout << rng(0, 9) << " ";
     }
 }
 

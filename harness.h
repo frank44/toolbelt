@@ -47,7 +47,7 @@ string make_case(auto gen) {
     return in;
 }
 int main(int, char** argv) {
-    rng.seed(stoull(argv[2]));      // same seed = same cases, so a fix is checked on the case that failed
+    ENGINE.seed(stoull(argv[2]));   // same seed = same cases, so a fix is checked on the case that failed
 #ifdef STRESS
     string in = make_case(genStressTest);
     auto start = chrono::steady_clock::now();
