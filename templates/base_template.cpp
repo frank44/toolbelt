@@ -4,6 +4,8 @@
 using namespace std;
 using i64 = long long;
 using i128 = __int128;
+using u32 = unsigned;
+using u64 = unsigned long long;
 
 #ifdef LOCAL
 template<class T> void dbg(const T& x);

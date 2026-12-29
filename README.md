@@ -164,7 +164,7 @@ How it works: `test_runner.py` compiles a temporary file that includes your solu
 
 ## 📝 Template & snippet
 
-Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`, `ckmin`/`ckmax`, `rng(a, b)` (uniform in `[a, b]`, negatives included; the engine is `mt`, as in `shuffle(v.begin(), v.end(), mt)`), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
+Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`/`u32`/`u64`, `ckmin`/`ckmax`, `rng(a, b)` (uniform in `[a, b]`, negatives included; the engine is `mt`, as in `shuffle(v.begin(), v.end(), mt)`), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
 
 ### 🐛 `debug(...)`
 
