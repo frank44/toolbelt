@@ -72,11 +72,12 @@ def one_line(s):
 
 
 def contest_dir(group):
-    """'Codeforces - Codeforces Round 987 (Div. 2)' -> 'cf_round_987_div_2'; 'AtCoder' alone -> 'ac'."""
+    """'Codeforces - Codeforces Round 987 (Div. 2)' -> 'cf_round_987_div_2'; 'AtCoder' alone -> 'ac'.
+    Never '': that would make ROOT itself the contest, and activate() would archive the real one."""
     judge, _, category = group.partition(' - ')
     short = JUDGE_SHORT.get(judge.strip().lower(), slug(judge))
     category = re.sub(re.escape(judge.strip()) + r'\s*', '', category, count=1, flags=re.I)  # 'AtCoder Beginner Contest 380' -> 'Beginner Contest 380'
-    return short + ('_' + slug(category) if slug(category) else '')
+    return short + ('_' + slug(category) if slug(category) else '') or 'misc'
 
 
 def problem_dir(name, has_contest, url, letter=''):
@@ -220,6 +221,8 @@ def open_in_editor(cdir, sols):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 5  # seconds per socket read: a client that connects and goes quiet can't hang the (single-threaded) listener
+
     def log_message(self, *args):
         pass  # quiet; we print our own lines
 

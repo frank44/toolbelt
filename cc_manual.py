@@ -26,7 +26,7 @@ import cc_listen as cc
 
 
 def new(contest, problems):
-    cdir = os.path.join(cc.ROOT, cc.slug(contest))
+    cdir = os.path.join(cc.ROOT, cc.slug(contest) or 'misc')
     cc.activate(cdir)
     cc.open_in_editor(cdir, [cc.make_problem(cdir, p) for p in problems])
 
