@@ -14,6 +14,8 @@ CXXFLAGS=(-std=c++23 -O2 -Wall -Wextra)
 # run A.cpp        -> all sample cases (debug build: sanitizers + debug()/trace() on)
 # run A.cpp 3      -> only case 3
 # run A.cpp c      -> all cases, compare against output.txt (judge-like build, no debug output)
+# run A.cpp stress -> time solve() on one big case from genStressTest(), then recheck it with sanitizers
+# run A.cpp parity -> solve() vs solveBrute() on 5000 cases from genParityTests(); add a number for another seed
 alias run="$PY3 \"$TOOLBELT/test_runner.py\""
 
 # listen           -> Competitive Companion listener; one problem folder per click. Ctrl-C to stop.

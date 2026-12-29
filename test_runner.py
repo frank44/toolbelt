@@ -1,6 +1,7 @@
 import subprocess
 import os
 import sys
+import tempfile
 import time
 import glob
 import re
@@ -10,6 +11,7 @@ import hashlib
 # Kill a case that runs longer than this (infinite loop / runaway recursion) and report TLE.
 # The sanitizer build is ~2-3x slower than a judge, so this is deliberately loose.
 TIME_LIMIT_S = 10
+STRESS_LIMIT_S = 20   # same, for a whole parity or stress run
 
 # ===== C++ compiler config (edit here) =====
 CPP_COMPILER = 'g++-16'
@@ -56,6 +58,7 @@ LITE_PCH = True   # contest-focused header: drops <regex>/<locale> for speed, ke
 LITE_HEADER = '''#include <iostream>
 #include <iomanip>
 #include <sstream>
+#include <fstream>
 #include <vector>
 #include <array>
 #include <string>
@@ -104,7 +107,7 @@ def ensure_pch(compiler, flags):
     # between when the PCH is built and when it's used, GCC silently rejects the
     # PCH (-Winvalid-pch) and recompiles every header from scratch (~5s/run).
     dep_target = os.environ.get('MACOSX_DEPLOYMENT_TARGET', '')
-    sig = hashlib.md5((ver + ' ' + ' '.join(flags) + ' lite=' + str(LITE_PCH) + ' dep=' + dep_target).encode()).hexdigest()
+    sig = hashlib.md5((ver + ' ' + ' '.join(flags) + ' lite=' + str(LITE_PCH) + LITE_HEADER + ' dep=' + dep_target).encode()).hexdigest()
     cur = open(sigfile).read().strip() if os.path.exists(sigfile) else None
     if os.path.exists(gch) and cur == sig:
         return ['-I', PCH_DIR]
@@ -229,6 +232,102 @@ def cpp_strategy(src, compare=False):
             shutil.rmtree(d, ignore_errors=True)
 
     return compile_cmd, run_cmd, cleanup
+
+
+HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'harness.h')
+
+
+def clip(text, limit=500):
+    """Keep one big line or a huge case from flooding the terminal."""
+    text = text.strip()
+    return text if len(text) <= limit else f"{text[:limit]} ... ({len(text)} characters)"
+
+
+def run_stress(src, mode, seed='1'):
+    """'parity': solve vs solveBrute on random cases (sanitizers on). 'stress': time solve on one big case (judge-like build)."""
+    invocation_start = time.time()
+    name = f"{mode.capitalize()} Test"
+    needed = ['genStressTest'] if mode == 'stress' else ['genParityTests', 'solveBrute']
+    with open(src) as f:
+        text = f.read()
+    missing = [f for f in needed if not re.search(rf'^void {f}\(\)\s*{{', text, re.M)]
+    if missing:
+        print(f"{RED}{BOLD}Add {' and '.join(f'void {f}()' for f in missing)} to {src} first{RESET}")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        wrapper, case_file = os.path.join(tmp, 'wrapper.cpp'), os.path.join(tmp, 'case.txt')
+        with open(wrapper, 'w') as f:
+            f.write(f'#include <bits/stdc++.h>\n#define main solution_main\n#include "{os.path.abspath(src)}"\n'
+                    f'#undef main\n#include "{HARNESS}"\n')
+        checked = os.path.join(tmp, 'checked')      # build in tmp, so two runs at once can't clobber each other
+        checked_cmd, _, _ = cpp_strategy(wrapper, compare=True)
+        checked_cmd[checked_cmd.index('-o') + 1] = checked
+        compile_cmds = [checked_cmd]
+        if mode == 'stress':    # time a judge-like build first, then rerun with sanitizers to catch overflow etc.
+            fast = os.path.join(tmp, 'fast')
+            compile_cmds.append([CPP_COMPILER, '-std=c++23', '-O2', '-fdiagnostics-color=always'] + CPP_LINK_FLAGS + [wrapper, '-o', fast])
+        compiles = [subprocess.Popen(cmd + ['-D' + mode.upper()], stderr=subprocess.PIPE, text=True) for cmd in compile_cmds]
+        errors = [p.communicate()[1] for p in compiles]
+        for p, err in zip(compiles, errors):
+            if p.returncode != 0:
+                print(f"{RED}{BOLD}Compilation Error:{RESET}\n{err}")
+                return
+        compile_time = time.time() - invocation_start
+        if errors[0].strip():
+            print(f"{BOLD}Compiler warnings:{RESET}\n{errors[0].strip()}")
+            print("-" * 50)
+
+        def run(binary):
+            """Returns the fields the harness reported, or None after printing a crash or timeout."""
+            start = time.time()
+            try:
+                result = subprocess.run([binary, case_file, seed], capture_output=True, text=True, errors='replace',
+                                        timeout=STRESS_LIMIT_S, env=os.environ | SANITIZER_ENV)
+            except subprocess.TimeoutExpired:
+                result = None
+            if result and result.returncode == 0:
+                return result.stdout.split('\x1e') + [time.time() - start]
+            if result is None and mode == 'stress' and binary == checked:
+                print(f"Overflow / out-of-bounds check skipped: too slow with sanitizers on (over {STRESS_LIMIT_S}s)")
+                return None
+            if result is None:
+                print(f"{RED}{BOLD}Time Limit Exceeded in {name} (killed after {STRESS_LIMIT_S}s){RESET}")
+            else:
+                print(f"{RED}{BOLD}Runtime Error in {name} (exit {result.returncode}):{RESET}")
+            if os.path.exists(case_file):
+                with open(case_file) as f:
+                    print(f"  Input:\n{clip(f.read())}\n")
+            if result:
+                print(result.stderr)
+                # Last thing printed, so the line number is right above the prompt.
+                print(crash_site(result.stderr, src), end='')
+            return None
+
+        fields = run(fast if mode == 'stress' else checked)
+        kind = fields[0] if fields else ''
+        if kind == 'BADGEN':
+            print(f"{RED}{BOLD}Bad generator in {name}: {fields[1]}{RESET}")
+            if fields[2].strip():
+                print(f"  Input:\n{clip(fields[2])}")
+        elif kind == 'TIME':
+            print(f"{CYAN}{BOLD}{name} Output (Execution Time: {float(fields[1]):.4f} seconds):{RESET}")
+            print(clip(fields[2]))
+            if run(checked):
+                print(f"{GREEN}No overflow, out-of-bounds or other runtime errors{RESET}")
+        elif kind == 'MATCH':
+            print(f"{GREEN}{BOLD}{name} SUCCESS: ALL 5000 CASES MATCH! (Execution Time: {fields[-1]:.4f} seconds){RESET}")
+        elif kind == 'MISMATCH':
+            _, count, case, got, want = fields[:5]
+            print(f"{RED}{BOLD}{name} ERROR: {count} OF 5000 CASES DO NOT MATCH! (Execution Time: {fields[-1]:.4f} seconds){RESET}")
+            print(f"  Shortest failing input:\n{clip(case)}\n")
+            print("  Output:")
+            print(highlight_differences(want, got))
+        elif fields:
+            print(f"{RED}{BOLD}{name} ended early: solve() or solveBrute() called exit(){RESET}")
+        print("-" * 50)
+        print(f"{BOLD}Total: {time.time() - invocation_start:.4f}s  (compile: {compile_time:.4f}s){RESET}")
+        if kind == 'MATCH':
+            print(f"{GREEN}You're a stud, at least on small random data{RESET}\n")
 
 
 STRATEGIES = {
@@ -357,9 +456,11 @@ def run_test_cases(src_file, input_file='input.txt', output_file='output.txt', s
 
 # Options after the source file may come in any order: a case number, and/or 'c' to compare.
 opts = sys.argv[2:]
-bad = [a for a in opts if not (a.isdigit() or a == 'c')]
+bad = [a for a in opts if not (a.isdigit() or a in ('c', 'parity', 'stress'))]
 if len(sys.argv) < 2 or bad:
-    print("Usage: python3 test_runner.py SourceFile.cpp [case number] [c]   (options in any order)")
+    print("Usage: python3 test_runner.py SourceFile.cpp [case number, or seed for parity/stress] [c | parity | stress]   (options in any order)")
+elif 'parity' in opts or 'stress' in opts:
+    run_stress(sys.argv[1], 'parity' if 'parity' in opts else 'stress', seed=next((a for a in opts if a.isdigit()), '1'))
 else:
     specific_case = next((int(a) for a in opts if a.isdigit()), None)
     run_test_cases(sys.argv[1], specific_case=specific_case, compare='c' in opts)

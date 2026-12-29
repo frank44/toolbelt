@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# Regenerates the VS Code "cf" snippet from base_template.cpp.
+# Regenerates the VS Code snippets: "cf" from base_template.cpp, plus the "stress" and "parity" function stubs below.
 # Run this whenever you edit base_template.cpp to keep the snippet in sync:
 #
 #     python3 templates/gen_snippet.py
 #
 # Writes to ~/Library/Application Support/Code/User/snippets/cpp.json (macOS VS Code).
-# Then type "cf" + Tab in any .cpp file to expand the template.
+# Then type "cf" + Tab in any .cpp file to expand the template, or "stress" / "parity" + Tab above main
+# for the functions `run X.cpp stress` and `run X.cpp parity` need.
 
 import json, os
 
@@ -36,7 +37,29 @@ snippet = {
         "prefix": "cf",
         "body": body,
         "description": "Base C++ template (debug macros + single-test main)",
-    }
+    },
+    "stress test function": {
+        "prefix": "stress",
+        "body": [
+            "void genStressTest() {      // one max-size case",
+            "    $0",
+            "}",
+        ],
+        "description": "Generator for `run X.cpp stress`",
+    },
+    "parity test functions": {
+        "prefix": "parity",
+        "body": [
+            "void genParityTests() {     // one small random case per call",
+            "    $1",
+            "}",
+            "",
+            "void solveBrute() {         // slow version of solve()",
+            "    $0",
+            "}",
+        ],
+        "description": "Generator + brute force for `run X.cpp parity`",
+    },
 }
 
 with open(out, "w") as f:

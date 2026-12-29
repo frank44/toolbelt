@@ -5,12 +5,13 @@ Personal competitive programming kit: a fast local C++ test runner, a contest te
 ## 🗂️ Layout
 
 ```
-test_runner.py            # compile + run a solution against sample cases
+test_runner.py            # compile + run a solution against sample cases; parity and stress tests
+harness.h                 # the loop, timing and I/O capture behind parity / stress (never included by hand)
 cc_listen.py              # Competitive Companion listener: one click -> problem folder with samples
 cc_manual.py              # same folders by hand for unsupported judges: new (scaffold), grab (samples from clipboard)
 templates/
   base_template.cpp       # contest template (debug macros, single-test main)
-  gen_snippet.py          # syncs the template into the VS Code "cf" snippet
+  gen_snippet.py          # writes the VS Code snippets: cf (the template), stress, parity
 algorithms/               # DP, graph theory, math, arrays
 data_structures/          # Fenwick tree, sparse tables, trie, union-find, LCA, ...
 setup/                    # new-machine setup: shell aliases, VS Code keybindings, setup.sh
@@ -23,7 +24,7 @@ git clone https://github.com/frank44/toolbelt.git ~/Documents/programming/toolbe
 ~/Documents/programming/toolbelt/setup/setup.sh
 ```
 
-The script is safe to re-run. It installs GCC and Python through Homebrew if missing, makes `~/.zshrc` source [setup/aliases.zsh](setup/aliases.zsh) (`run`, `listen`, `new`, `grab`, `cc`, `chk`, `judge`, `g++23`), installs the VS Code keybindings from [setup/keybindings.json](setup/keybindings.json) (`Cmd+'` runs the active file, `Cmd+Enter` runs it in compare mode) and regenerates the `cf` snippet. It then lists the two manual steps: VS Code's `code` shell command and the Competitive Companion extension. If Homebrew's GCC is newer than the `CPP_COMPILER` at the top of `test_runner.py`, the script says so; update that line.
+The script is safe to re-run. It installs GCC and Python through Homebrew if missing, makes `~/.zshrc` source [setup/aliases.zsh](setup/aliases.zsh) (`run`, `listen`, `new`, `grab`, `cc`, `chk`, `judge`, `g++23`), installs the VS Code keybindings from [setup/keybindings.json](setup/keybindings.json) (`Cmd+'` runs the active file, `Cmd+Enter` runs it in compare mode) and regenerates the snippets (`cf`, `stress`, `parity`). It then lists the two manual steps: VS Code's `code` shell command and the Competitive Companion extension. If Homebrew's GCC is newer than the `CPP_COMPILER` at the top of `test_runner.py`, the script says so; update that line.
 
 ## 📥 Fetching problems
 
@@ -86,6 +87,70 @@ Under the hood 🔧:
 
 Compiler and flags are configured at the top of [test_runner.py](test_runner.py).
 
+## 🔬 Parity & stress tests
+
+Two checks beyond the samples. Each needs a function or two above `main` in the solution file; `solve()` and the template stay as they are, and the extra functions can stay in when you submit (nothing calls them).
+
+| Command | Question | You write | Snippet |
+|---|---|---|---|
+| `run A.cpp parity` | Is it correct? | `genParityTests()`, `solveBrute()` | `parity` + Tab |
+| `run A.cpp stress` | Is it fast enough? | `genStressTest()` | `stress` + Tab |
+
+Example, for "print the sum of `n` numbers":
+
+```cpp
+void genStressTest() {      // one max-size case
+    int n = 200000;
+    cout << n << "\n";
+    for (int i=0; i<n; i++) {
+        cout << 1000000000 << " ";
+    }
+}
+
+void genParityTests() {     // one small random case per call
+    int n = rng()%5 + 1;
+    cout << n << "\n";
+    for (int i=0; i<n; i++) {
+        cout << rng()%8 << " ";
+    }
+}
+
+void solveBrute() {         // same input and output as solve(), but slow and obvious
+    ...
+}
+```
+
+A generator prints **one** test case, exactly what one call to `solve()` reads: leave out the `numTests` line.
+
+**`parity`** runs `solve()` and `solveBrute()` on 5000 generated cases and compares what they print, ignoring trailing whitespace. If any differ, it shows the shortest failing input (this one is from a problem that reads `n`, `K` and `n` numbers):
+
+```
+Parity Test ERROR: 2430 OF 5000 CASES DO NOT MATCH! (Execution Time: 0.7612 seconds)
+  Shortest failing input:
+3 3
+2 6 7
+
+  Output:
+>   11     (Expected: 5)
+```
+
+- 🎲 **Seed**: the same 5000 cases run every time, so a fix is checked on the case that failed. Add a number for a different set: `run A.cpp parity 7`. This relies on generators using the template's `rng`.
+- 💥 **Crash**: prints the input that caused it.
+- 🔢 Keep the numbers small, so cases collide a lot and are easy to work by hand.
+- ⚠️ Problems that accept several answers don't fit: the two outputs have to match.
+
+**`stress`** times `solve()` on the one big case with a judge-like build, then reruns it with sanitizers, which catches the overflow that small parity cases never reach. Use the limits from the statement.
+
+```
+Stress Test Output (Execution Time: 0.0104 seconds):
+65535
+No overflow, out-of-bounds or other runtime errors
+```
+
+`Expected` is what `solveBrute()` printed. Both commands stop with `Bad generator` if the generator prints nothing or less than the code reads, and kill a run after 20s. Globals carry over between cases, so reset them in `solve()`, as with multiple test cases.
+
+How it works: `test_runner.py` compiles a temporary file that includes your solution with its `main` renamed, then [harness.h](harness.h), which has its own `main`. The harness points `cin` and `cout` at strings while your functions run.
+
 ## 📝 Template & snippet
 
 Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`, `ckmin`/`ckmax`, single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
@@ -137,7 +202,7 @@ Rules:
 - Leave the calls in when you submit: without `LOCAL`, `debug`/`trace`/`tret`/`trace_depth` compile to nothing.
 - On LeetCode there's no `-DLOCAL`: paste the whole `#ifdef LOCAL … #endif` block and add `#define LOCAL` above it to debug; delete that line before submitting.
 
-After editing the template, regenerate the snippet (never edit `cpp.json` by hand):
+After editing the template, regenerate the snippets (never edit `cpp.json` by hand; it is overwritten):
 
 ```bash
 python3 templates/gen_snippet.py

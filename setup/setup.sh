@@ -5,7 +5,7 @@
 #     ~/Documents/programming/toolbelt/setup/setup.sh
 #
 # Installs GCC + Python via Homebrew, sources setup/aliases.zsh from ~/.zshrc, installs the
-# VS Code keybindings (Cmd+' run, Cmd+Enter compare) and the "cf" snippet, then lists the
+# VS Code keybindings (Cmd+' run, Cmd+Enter compare) and the snippets (cf, stress, parity), then lists the
 # two things that need a human: the VS Code `code` command and the Competitive Companion extension.
 
 set -e
@@ -60,7 +60,7 @@ else
     note "a different keybindings.json exists; merge by hand from $TOOLBELT/setup/keybindings.json"
 fi
 
-step "VS Code 'cf' snippet"
+step "VS Code snippets (cf, stress, parity)"
 /opt/homebrew/bin/python3 "$TOOLBELT/templates/gen_snippet.py"
 
 step "Manual steps"
