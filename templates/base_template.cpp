@@ -79,6 +79,7 @@ struct dbg_input_check { ~dbg_input_check() {
 #endif
 
 mt19937_64 rng(chrono::steady_clock::now().time_since_epoch().count());
+i64 rand(i64 a, i64 b) { return a + rng()%(b-a+1); }     // uniform in [a, b]
 template<class T> bool ckmin(T& a, const T& b) { return b < a ? a = b, true : false; }
 template<class T> bool ckmax(T& a, const T& b) { return a < b ? a = b, true : false; }
 

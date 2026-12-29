@@ -96,27 +96,38 @@ Two checks beyond the samples. Each needs a function or two above `main` in the 
 | `run A.cpp parity` | Is it correct? | `genParityTests()`, `solveBrute()` | `parity` + Tab |
 | `run A.cpp stress` | Is it fast enough? | `genStressTest()` | `stress` + Tab |
 
-Example, for "print the sum of `n` numbers":
+The snippets expand to a working example for "print the sum of `n` numbers"; overwrite it with the real problem:
 
 ```cpp
-void genStressTest() {      // one max-size case
+void genStressTest() {      // one max-size case, exactly what solve() reads
     int n = 200000;
     cout << n << "\n";
     for (int i=0; i<n; i++) {
-        cout << 1000000000 << " ";
+        cout << rand(1, 1000000000) << " ";
     }
 }
 
-void genParityTests() {     // one small random case per call
-    int n = rng()%5 + 1;
+void genParityTests() {     // one small random case per call, exactly what solve() reads
+    int n = rand(1, 6);
     cout << n << "\n";
     for (int i=0; i<n; i++) {
-        cout << rng()%8 << " ";
+        cout << rand(0, 9) << " ";
     }
 }
 
 void solveBrute() {         // same input and output as solve(), but slow and obvious
-    ...
+    int n;
+    cin >> n;
+    vector<int> a(n);
+    for (auto& x : a) {
+        cin >> x;
+    }
+
+    i64 sum = 0;
+    for (int x : a) {
+        sum += x;
+    }
+    cout << sum << "\n";
 }
 ```
 
@@ -134,7 +145,7 @@ Parity Test ERROR: 2430 OF 5000 CASES DO NOT MATCH! (Execution Time: 0.7612 seco
 >   11     (Expected: 5)
 ```
 
-- 🎲 **Seed**: the same 5000 cases run every time, so a fix is checked on the case that failed. Add a number for a different set: `run A.cpp parity 7`. This relies on generators using the template's `rng`.
+- 🎲 **Seed**: the same 5000 cases run every time, so a fix is checked on the case that failed. Add a number for a different set: `run A.cpp parity 7`. This relies on generators using the template's `rand(a, b)` or `rng`, not the standard no-argument `rand()`.
 - 💥 **Crash**: prints the input that caused it.
 - 🔢 Keep the numbers small, so cases collide a lot and are easy to work by hand.
 - ⚠️ Problems that accept several answers don't fit: the two outputs have to match.
@@ -153,7 +164,7 @@ How it works: `test_runner.py` compiles a temporary file that includes your solu
 
 ## 📝 Template & snippet
 
-Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`, `ckmin`/`ckmax`, single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
+Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`, `ckmin`/`ckmax`, `rand(a, b)` (uniform in `[a, b]`, negatives included), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
 
 ### 🐛 `debug(...)`
 
