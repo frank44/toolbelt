@@ -35,7 +35,8 @@ CPP_FLAGS = [
 # Enables the template's debug()/trace(). Compare mode is the pre-submit check, so it
 # builds WITHOUT this: debug output vanishes exactly as on the judge and stdout matches
 # output.txt. Kept out of CPP_FLAGS so the PCH (which never reads LOCAL) is valid for both.
-CPP_LOCAL_FLAGS = ['-DLOCAL']
+# The -I is where the template's `#include "debug.h"` (only reached under LOCAL) is found.
+CPP_LOCAL_FLAGS = ['-DLOCAL', '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates')]
 
 # Link-only flags: must NOT be passed to the PCH build (-Wl forces a link step there)
 CPP_LINK_FLAGS = [

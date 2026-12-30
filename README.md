@@ -10,7 +10,8 @@ harness.h                 # the loop, timing and I/O capture behind parity / str
 cc_listen.py              # Competitive Companion listener: one click -> problem folder with samples
 cc_manual.py              # same folders by hand for unsupported judges: new (scaffold), grab (samples from clipboard)
 templates/
-  base_template.cpp       # contest template (debug macros, single-test main)
+  base_template.cpp       # contest template (single-test main, includes debug.h under LOCAL)
+  debug.h                 # debug()/trace() macros; local only, judges never see it
   gen_snippet.py          # writes the VS Code snippets: cf (the template), stress, parity
 algorithms/               # DP, graph theory, math, arrays
 data_structures/          # Fenwick tree, sparse tables, trie, union-find, LCA, ...
@@ -164,7 +165,7 @@ How it works: `test_runner.py` compiles a temporary file that includes your solu
 
 ## 📝 Template & snippet
 
-Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`/`u32`/`u64`, `ckmin`/`ckmax`, `rng(a, b)` (uniform in `[a, b]`, negatives included; the engine is `mt`, as in `shuffle(v.begin(), v.end(), mt)`), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below.
+Type `cf` + Tab in any `.cpp` file to expand [base_template.cpp](templates/base_template.cpp): `i64`/`i128`/`u32`/`u64`, `ckmin`/`ckmax`, `rng(a, b)` (uniform in `[a, b]`, negatives included; the engine is `mt`, as in `shuffle(v.begin(), v.end(), mt)`), single-test `main` (uncomment one line for multitest; a debug run warns `unread input` if you forget), and the debug macros below. The macros live in [debug.h](templates/debug.h), which the template includes only under `LOCAL`: `run` puts it on the include path, and a judge never defines `LOCAL`, so the file submits as is.
 
 ### 🐛 `debug(...)`
 
@@ -211,7 +212,8 @@ Rules:
 - `trace_depth(k);` traces only the top `k` call levels (for `fib(40)`-sized trees).
 - Lambdas print as `λ` (they have no `__func__` name). Recursive lambdas work fine. `trace()` with no args prints `fn()`.
 - Leave the calls in when you submit: without `LOCAL`, `debug`/`trace`/`tret`/`trace_depth` compile to nothing.
-- On LeetCode there's no `-DLOCAL`: paste the whole `#ifdef LOCAL … #endif` block and add `#define LOCAL` above it to debug; delete that line before submitting.
+- On LeetCode there's no `-DLOCAL` and no `debug.h`: to debug there, paste the contents of [debug.h](templates/debug.h) in place of the `#ifdef LOCAL … #endif` block; put the block back before submitting.
+- Compiling by hand with `-DLOCAL` needs `-I ~/Documents/programming/toolbelt/templates`.
 
 After editing the template, regenerate the snippets (never edit `cpp.json` by hand; it is overwritten):
 
